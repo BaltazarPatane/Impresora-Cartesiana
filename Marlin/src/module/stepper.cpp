@@ -1480,12 +1480,20 @@ void Stepper::isr() {
   // We need this variable here to be able to use it in the following loop
   hal_timer_t min_ticks;
   do {
+
+    // BALTA
+    if (driver_alarm_detected()) return;
+
     // Enable ISRs to reduce USART processing latency
     hal.isr_on();
 
     TERN_(HAS_ZV_SHAPING, shaping_isr());               // Do Shaper stepping, if needed
 
     if (!nextMainISR) pulse_phase_isr();                // 0 = Do coordinated axes Stepper pulses
+
+    // BALTA
+    // La alarma también puede haberse detectado dentro de pulse_phase_isr().
+    if (driver_alarm_mask) return;
 
     #if ENABLED(LIN_ADVANCE)
       if (!nextAdvanceISR) {                            // 0 = Do Linear Advance E Stepper pulses
@@ -1899,6 +1907,9 @@ void Stepper::pulse_phase_isr() {
       else
         AWAIT_LOW_PULSE();
     #endif
+
+    // BALTA
+    if (driver_alarm_detected()) return;
 
     // Pulse start
     #if HAS_X_STEP

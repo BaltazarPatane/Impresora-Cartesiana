@@ -88,6 +88,11 @@
 #define KILL_PIN                              47
 #define KILL_PIN_STATE HIGH
 
+// Alarmas de drivers: LOW = normal, HIGH = falla
+#define X1_DRIVER_ALARM_PIN 40
+#define X2_DRIVER_ALARM_PIN 44
+#define Z1_DRIVER_ALARM_PIN 48
+#define Z2_DRIVER_ALARM_PIN 64
 
 // ---------------- Display / SD ----------------
 // Kept assigned because these features are enabled in Configuration.h,

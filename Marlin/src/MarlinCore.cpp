@@ -261,6 +261,66 @@ PGMSTR(BOTON_EMERGENCIA_KILL_STR, "Boton emergencia");
 
 MarlinState marlin_state = MF_INITIALIZING;
 
+
+
+// BALTA
+volatile uint8_t driver_alarm_mask = 0;
+
+static void handle_driver_alarm() {
+  // Esperar a que termine la inicializacion y evitar reentradas.
+  if (marlin_state == MF_INITIALIZING || marlin_state == MF_KILLED)
+    return;
+
+  uint8_t mask;
+
+  {
+    CRITICAL_SECTION_START();
+    driver_alarm_detected();
+    mask = driver_alarm_mask;
+    CRITICAL_SECTION_END();
+  }
+
+  if (!mask) return;
+
+  // Detener la generacion de pasos antes de informar el error.
+  stepper.suspend();
+  marlin_state = MF_KILLED;
+
+  WRITE(LED_ROJO, HIGH);
+  WRITE(LED_AMARILLO, LOW);
+
+  thermalManager.disable_all_heaters();
+  TERN_(HAS_CUTTER, cutter.kill());
+
+  print_job_timer.stop();
+  queue.clear();
+
+  // Informar por todos los puertos: USB y comunicacion con la C3.
+  PORT_REDIRECT(SerialMask::All);
+
+  if (mask & 0x01) SERIAL_ERROR_MSG("Falla en driver X1");
+  if (mask & 0x02) SERIAL_ERROR_MSG("Falla en driver X2");
+  if (mask & 0x04) SERIAL_ERROR_MSG("Falla en driver Z1");
+  if (mask & 0x08) SERIAL_ERROR_MSG("Falla en driver Z2");
+
+  FSTR_P const driver =
+      (mask & 0x01) ? F("X1") :
+      (mask & 0x02) ? F("X2") :
+      (mask & 0x04) ? F("Z1") : F("Z2");
+
+  ui.kill_screen(F("Error driver"), driver);
+
+  // Completar la transmision antes del bloqueo final.
+  SERIAL_FLUSHTX();
+
+  // Bloquear hasta reiniciar, conservando el ENABLE actual de los ejes.
+  minkill(false);
+}
+
+
+
+
+
 // For M109 and M190, this flag may be cleared (by M108) to exit the wait loop
 bool wait_for_heatup = true;
 
@@ -779,6 +839,8 @@ inline void manage_inactivity(const bool no_stepper_sleep=false) {
 void idle(const bool no_stepper_sleep/*=false*/) {
 
   // BALTA
+
+  handle_driver_alarm();
 
   // Prender LED si se mueve la impresora
   const bool xyz_moving = stepper.axis_is_moving(X_AXIS) || stepper.axis_is_moving(Y_AXIS) || stepper.axis_is_moving(Z_AXIS);
@@ -1427,6 +1489,25 @@ void setup() {
   #if ENABLED(DELTA) && !HAS_SOFTWARE_ENDSTOPS
     SETUP_RUN(refresh_delta_clip_start_height()); // Init safe delta height without soft endstops
   #endif
+
+
+  
+  // BALTA
+  // Entradas de alarma, sin pull-up interno.
+  SET_INPUT(X1_DRIVER_ALARM_PIN);
+  WRITE(X1_DRIVER_ALARM_PIN, LOW);
+
+  SET_INPUT(X2_DRIVER_ALARM_PIN);
+  WRITE(X2_DRIVER_ALARM_PIN, LOW);
+
+  SET_INPUT(Z1_DRIVER_ALARM_PIN);
+  WRITE(Z1_DRIVER_ALARM_PIN, LOW);
+
+  SET_INPUT(Z2_DRIVER_ALARM_PIN);
+  WRITE(Z2_DRIVER_ALARM_PIN, LOW);
+
+
+
 
   SETUP_RUN(stepper.init());          // Init stepper. This enables interrupts!
 

@@ -84,3 +84,22 @@ bool pin_is_protected(const pin_t pin);
 #endif
 
 extern const char M112_KILL_STR[];
+
+// BALTA
+// Bits: X1=0x01, X2=0x02, Z1=0x04, Z2=0x08.
+// Una vez registrada una alarma, permanece hasta reiniciar.
+extern volatile uint8_t driver_alarm_mask;
+
+FORCE_INLINE bool driver_alarm_detected() {
+  if (driver_alarm_mask) return true;
+
+  uint8_t alarms = 0;
+
+  if (READ(X1_DRIVER_ALARM_PIN) == HIGH) alarms |= 0x01;
+  if (READ(X2_DRIVER_ALARM_PIN) == HIGH) alarms |= 0x02;
+  if (READ(Z1_DRIVER_ALARM_PIN) == HIGH) alarms |= 0x04;
+  if (READ(Z2_DRIVER_ALARM_PIN) == HIGH) alarms |= 0x08;
+
+  driver_alarm_mask = alarms;
+  return alarms != 0;
+}
